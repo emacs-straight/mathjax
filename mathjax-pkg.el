@@ -1,2 +1,2 @@
 ;; Generated package description from mathjax.el  -*- no-byte-compile: t; lexical-binding:t -*-
-(define-package "mathjax" "0.1.0.20261227.3" "Render formulas using MathJax" '((emacs "27.1")) :commit "5547b0abf3266c15eed0c4dcda37c6567b6a8677" :authors '(("Augusto Stoffel" . "arstoffel@gmail.com")) :maintainer '("Augusto Stoffel" . "arstoffel@gmail.com") :keywords '("tex" "text" "tools") :url "https://github.com/astoff/mathjax.el")
+(define-package "mathjax" "0.1.0.20261229.6" "Render formulas using MathJax" '((emacs "27.1")) :commit "b895e3f4774ed5bc1fcf9b7fe4bc56ba16f294d0" :authors '(("Augusto Stoffel" . "arstoffel@gmail.com")) :maintainer '("Augusto Stoffel" . "arstoffel@gmail.com") :keywords '("tex" "text" "tools") :url "https://github.com/astoff/mathjax.el")

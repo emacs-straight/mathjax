@@ -56,6 +56,13 @@ image support) is the Node JavaScript interpreter."
          (executable-find "node"))
        t))
 
+(defun mathjax--reset-ttl (proc)
+  "Reset the time-to-live timer of process PROC."
+  (let ((timer (process-get proc 'mathjax--ttl)))
+    (cancel-timer timer)
+    (timer-set-time timer (time-add nil mathjax--ttl))
+    (timer-activate timer)))
+
 (defun mathjax--get-state ()
   "Return a cons cell consisting of a MathJax process and a list of callbacks."
   (unless (process-live-p (car mathjax--state))
@@ -66,18 +73,19 @@ image support) is the Node JavaScript interpreter."
            (stderr (get-buffer-create " *mathjax-stderr*"))
            (sentinel
             (lambda (proc _)
-              (cond
-               ((process-live-p proc))
-               ((zerop (process-exit-status proc))
+              (unless (process-live-p proc)
                 (kill-buffer stdout)
-                (with-current-buffer stderr (erase-buffer)))
-               (t (lwarn 'devdocs :error
-                         (format "\
-MathJax process exited with status %s.  See buffer %s for more information."
-                                 (process-exit-status proc)
-                                 (buttonize (buffer-name stderr)
-                                            #'pop-to-buffer
-                                            stderr)))))))
+                (cancel-timer (process-get proc 'mathjax--ttl))
+                (if (zerop (process-exit-status proc))
+                    (when (buffer-live-p stderr)
+                      (with-current-buffer stderr
+                        (erase-buffer)))
+                  (lwarn 'mathjax :error "\
+MathJax process exited with status %s.
+See buffer %s for more information."
+                         (process-exit-status proc)
+                         (buttonize (buffer-name stderr)
+                                    #'pop-to-buffer stderr))))))
            (proc
             (make-process
              :name "mathjax"
@@ -86,21 +94,25 @@ MathJax process exited with status %s.  See buffer %s for more information."
              :stderr stderr
              :connection-type 'pipe
              :noquery t
-             :sentinel sentinel))
-           (timer (run-at-time mathjax--ttl nil
-                               (lambda ()
-                                 (setq mathjax--state nil)
-                                 (process-send-eof proc)))))
+             :sentinel sentinel)))
+      (setf (process-get proc 'mathjax--ttl)
+            (run-at-time mathjax--ttl nil
+                         (lambda ()
+                           (setq mathjax--state nil)
+                           (process-send-eof proc))))
       (add-function
        :after (process-filter proc)
        (lambda (&rest _)
+         (mathjax--reset-ttl proc)
          (goto-char (point-min))
-         (while-let ((data (ignore-errors
-                             (json-parse-buffer :object-type 'alist)))
-                     (callback (pop (cdr mathjax--state))))
-           (funcall callback data))
-         (delete-region (point-min) (point))
-         (timer-set-time timer (time-add nil mathjax--ttl))))
+         (while (char-after (pos-eol))
+           (let ((callback (pop (cdr mathjax--state)))
+                 (data (json-parse-buffer :object-type 'alist)))
+             (forward-line)
+             (delete-region (point-min) (point))
+             (condition-case err
+                 (funcall callback data)
+               (t (lwarn 'mathjax :warning "Callback error: %S" err)))))))
       (list proc))))
 
 (cl-defun mathjax-render (callback math &key format options)
@@ -127,6 +139,7 @@ https://docs.mathjax.org/en/latest/web/typeset.html#conversion-options."
   (let* ((mathjax (mathjax--get-state))
          (proc (car mathjax))
          (arg `(:math ,math :format ,(symbol-name format) ,@options)))
+    (mathjax--reset-ttl proc)
     (process-send-string proc (json-serialize arg))
     (process-send-string proc "\n")
     (nconc mathjax (list callback))))
